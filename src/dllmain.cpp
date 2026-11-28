@@ -102,7 +102,6 @@ static void Init()
 	ApplySupersampling();
 	ApplyMenuScripts();
 	ApplyAdaptivePhysXMemory();
-	ApplyOverlapGPUPhysX();
 
 	// Misc
 	ApplyResolutionHook();

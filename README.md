@@ -246,7 +246,7 @@ Set `SSAAScale` in `MadnessPatch.ini` (1.0 = disabled, up to 4.0).
 
 ## GPU PhysX Performance
 
-With PhysX on the GPU, the GPU can now draw a frame while the game works on the next one instead of the game waiting for it, which raises the framerate where PhysX is busy. The memory PhysX uses on the GPU is also sized to your graphics card.
+With PhysX on the GPU, the memory PhysX uses on the GPU is sized to your graphics card.
 
 ## Skip Cutscenes with Enter
 

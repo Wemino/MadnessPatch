@@ -160,7 +160,6 @@
     <ClCompile Include="..\src\Graphics\FixAspectRatio.cpp" />
     <ClCompile Include="..\src\Graphics\MenuScripts.cpp" />
     <ClCompile Include="..\src\Graphics\AdaptivePhysXMemory.cpp" />
-    <ClCompile Include="..\src\Graphics\OverlapGPUPhysX.cpp" />
     <ClCompile Include="..\src\MainLoop\BlockCameraInMenu.cpp" />
     <ClCompile Include="..\src\MainLoop\MainLoop.cpp" />
     <ClCompile Include="..\src\MainLoop\FixMissingMusic.cpp" />

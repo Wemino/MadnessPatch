@@ -67,7 +67,6 @@ void ApplySupersampling();
 void ApplyFixAspectRatio();
 void ApplyMenuScripts();
 void ApplyAdaptivePhysXMemory();
-void ApplyOverlapGPUPhysX();
 void ReapplyMenuLetterbox();
 void ReapplyMemoryPosition();
 

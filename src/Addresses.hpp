@@ -246,18 +246,6 @@ enum class Addr
 	PhysXCreateSDK,
 	GetSystemVRAM,
 
-	// OverlapGPUPhysX
-	DrawQueued,
-	DrawQueuedWrap,
-	BeginDrawingCommand,
-	WaitPhysCompartments,
-	FrameEndSync,
-	RenderFenceWait,
-	RingBufferAllocate,
-	RenderCommandBuffer,
-	PhysXSDK,
-	AppSleep,
-
 	// XAudio2Upgrade
 	XAudio2CreateEngine,
 
@@ -513,18 +501,6 @@ namespace Addresses
 		// AdaptivePhysXMemory
 		/* PhysXCreateSDK                  */ { 0x9E80FF, 0x9E878F, 0x9A5607 },
 		/* GetSystemVRAM                   */ { 0xC77592, 0xC77BE2, 0xC21576 },
-
-		// OverlapGPUPhysX
-		/* DrawQueued                      */ { 0x6DF968, 0x6E0118, 0x6B5298 },
-		/* DrawQueuedWrap                  */ { 0x6DF994, 0x6E0144, 0x6B52C4 },
-		/* BeginDrawingCommand             */ { 0x6CB3F0, 0x6CBB70, 0x6A1500 },
-		/* WaitPhysCompartments            */ { 0x9D63C0, 0x9D6C10, 0x9941C0 },
-		/* FrameEndSync                    */ { 0xC8D4F0, 0xC8DB00, 0xC34300 },
-		/* RenderFenceWait                 */ { 0x60C6A0, 0x60CAB0, 0x5EA5E0 },
-		/* RingBufferAllocate              */ { 0x48D510, 0x48D260, 0x47C900 },
-		/* RenderCommandBuffer             */ { 0x14FD720, 0x14FD720, 0x1478AF8 },
-		/* PhysXSDK                        */ { 0x1509A50, 0x1509A50, 0x14836E0 },
-		/* AppSleep                        */ { 0x51A9B0, 0x51AEE0, 0x4FEF30 },
 
 		// XAudio2Upgrade
 		/* XAudio2CreateEngine             */ { 0xC87050, 0xC875B0, 0xC2F100 },

@@ -200,9 +200,6 @@
     <ClCompile Include="..\src\Graphics\AdaptivePhysXMemory.cpp">
       <Filter>src\Graphics</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\Graphics\OverlapGPUPhysX.cpp">
-      <Filter>src\Graphics</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\dllmain.hpp" />
