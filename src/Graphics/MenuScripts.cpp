@@ -115,8 +115,7 @@ static void ApplyPatchTable(uint8_t* buf, uint32_t size, uint32_t sig, const Byt
 
 static void ApplyMenuBytePatches(uint8_t* buf, uint32_t size, uint32_t sig)
 {
-	if (!EnableControllerIcons) return;
-	if (!ControllerHelper::IsConnected()) return;
+	if (!g_State.gamepadMenus) return;
 
 	ApplyPatchTable(buf, size, sig, kBytePatches, std::size(kBytePatches));
 
@@ -260,6 +259,8 @@ namespace TheatricalsTitles
 
 static int __fastcall GFx_LoadRootMovie_Hook(uint32_t thisp, uint32_t, uint32_t a2, uint32_t a3)
 {
+	g_State.gamepadMenus = EnableControllerIcons && ControllerHelper::IsConnected() && g_State.isUsingGamepad;
+
 	uint32_t tr = *(uint32_t*)(a2 + 0x314);
 	if (!tr) tr = a2 + 0x28;
 
@@ -276,7 +277,7 @@ static int __fastcall GFx_LoadRootMovie_Hook(uint32_t thisp, uint32_t, uint32_t 
 
 		if (blob && blob[0] == 'G' && blob[1] == 'F' && blob[2] == 'X')
 		{
-			if (EnableControllerIcons && ControllerHelper::IsConnected() && size == 0x1764F && blob[0x10998] == 0xC2)
+			if (g_State.gamepadMenus && size == 0x1764F && blob[0x10998] == 0xC2)
 			{
 				static const uint8_t act[66] =
 				{

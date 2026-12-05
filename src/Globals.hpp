@@ -24,6 +24,7 @@ struct GlobalState
 
 	// Input
 	bool isUsingGamepad = false;
+	bool gamepadMenus = false;
 	bool padConnected = false;
 	XINPUT_GAMEPAD padState{};
 	uint32_t gfxMovieLoads = 0;

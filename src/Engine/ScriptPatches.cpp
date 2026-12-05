@@ -315,7 +315,7 @@ static void CalloutIcons(Site&, Frame*, void* result)
 
 static void MenuIcons(Site&, Frame*, void* result)
 {
-	if (result && ControllerHelper::IsConnected())
+	if (result && g_State.gamepadMenus)
 	{
 		*reinterpret_cast<int32_t*>(result) = DesiredControllerIconSet();
 	}

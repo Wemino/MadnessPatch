@@ -22,6 +22,8 @@ namespace MenuMouseCursor
 
 		bool s_visible = true;
 		bool s_applied = false;
+		bool s_deviceUsed = false;
+		bool s_keyDown[256] = {};
 		bool s_haveMousePos = false;
 		POINT s_lastMousePos{};
 		ULONGLONG s_nextMousePoll = 0;
@@ -160,11 +162,35 @@ namespace MenuMouseCursor
 				|| std::abs(pad.sThumbRX) > kStickDeadzone || std::abs(pad.sThumbRY) > kStickDeadzone;
 		}
 
-		bool IsMouseActive()
+		// A key newly pressed, not one held
+		bool IsKeyboardActive()
+		{
+			bool pressed = false;
+			for (int key = VK_BACK; key <= VK_OEM_CLEAR; key++)
+			{
+				if (key >= 0xC3 && key <= 0xDA) continue; // VK_GAMEPAD_*
+
+				bool down = (GetAsyncKeyState(key) & 0x8000) != 0;
+				pressed |= down && !s_keyDown[key];
+				s_keyDown[key] = down;
+			}
+
+			return pressed;
+		}
+
+		bool IsKeyboardMouseActive()
 		{
 			ULONGLONG now = GetTickCount64();
 			if (now < s_nextMousePoll) return false;
 			s_nextMousePoll = now + kMousePollIntervalMs;
+
+			if (!FocusedGameWindow())
+			{
+				s_haveMousePos = false;
+				return false;
+			}
+
+			if (IsKeyboardActive()) return true;
 
 			POINT pos{};
 			if (!GetCursorPos(&pos)) return false;
@@ -226,17 +252,30 @@ namespace MenuMouseCursor
 			return;
 		}
 
-		bool visible = s_applied && s_visible;
-
+		// The last device used, which the menus loading next follow
 		if (IsGamepadActive())
 		{
-			visible = false;
+			g_State.isUsingGamepad = true;
+			s_deviceUsed = true;
 			s_haveMousePos = false;
 		}
-		else if (!visible && IsMouseActive())
+		else if (IsKeyboardMouseActive())
 		{
-			visible = true;
+			g_State.isUsingGamepad = false;
+			s_deviceUsed = true;
 		}
+		else if (!s_deviceUsed)
+		{
+			g_State.isUsingGamepad = true; // nothing used yet: the controller, as it's connected
+		}
+
+		if (!RestoreMenuMouseCursor || !g_State.gamepadMenus)
+		{
+			if (s_applied) Deactivate();
+			return;
+		}
+
+		bool visible = !g_State.isUsingGamepad;
 
 		const bool moviesLoaded = s_moviesBuiltAt != g_State.gfxMovieLoads;
 		if (moviesLoaded) RefreshMovies();

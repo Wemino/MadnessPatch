@@ -136,7 +136,7 @@ PlayStation button icons are automatically displayed in the UI when a PlayStatio
 
 ### Controller Button Icons
 
-Replaces the keyboard and mouse button prompts with matching controller button icons while a controller is connected, using PlayStation or Xbox icons to match your controller. Disconnecting the controller switches the prompts back automatically.
+Replaces the keyboard and mouse button prompts with matching controller button icons when the controller is the last device you used, using PlayStation or Xbox icons to match your controller. Menus follow whichever device you used last when they open, and disconnecting the controller switches the prompts back automatically.
 
 <div align="center">
   <table>
