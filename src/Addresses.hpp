@@ -167,6 +167,9 @@ enum class Addr
 	// FixSlowLoading
 	AsyncIOCacheHandles,
 	AsyncIOCacheHandlesEnd,
+	RenderCommandExecuted,
+	TickRenderingTickables,
+	RenderingThreadIdling,
 
 	// FixStuckKeys
 	PlayerInputInputKey,
@@ -425,6 +428,9 @@ namespace Addresses
 		// FixSlowLoading
 		/* AsyncIOCacheHandles             */ { 0x4AF3FE, 0x4AF51E, 0x49D4DE },
 		/* AsyncIOCacheHandlesEnd          */ { 0x4AF477, 0x4AF597, 0x49D554 },
+		/* RenderCommandExecuted           */ { 0x60C348, 0x60C6D8, 0x5E6D68 },
+		/* TickRenderingTickables          */ { 0x60C190, 0x60C520, 0x5E6BD0 },
+		/* RenderingThreadIdling           */ { 0x14FD444, 0x14FD444, 0x147853C },
 
 		// FixStuckKeys
 		/* PlayerInputInputKey             */ { 0xA01890, 0xA01D40, 0x9BDBF0 },
