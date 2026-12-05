@@ -9,6 +9,7 @@ static safetyhook::InlineHook AddRBGravAndDamping{};
 static safetyhook::InlineHook PhysXParticleSync{};
 static safetyhook::InlineHook PhysXParticleTick{};
 static safetyhook::InlineHook PhysXEmitterStepSize{};
+static safetyhook::InlineHook SkelMeshCPUSkinData{};
 static safetyhook::MidHook ragdollInterpInvalidate{};
 
 constexpr float InterpSnapDistSq = 250.0f * 250.0f;
@@ -18,6 +19,7 @@ constexpr double PoseForgetTime = 1.0; // game time
 constexpr size_t InterpMaxBodies = 4096;
 constexpr size_t InterpMaxChunks = 16384;
 constexpr size_t InterpMaxCloth = 256;
+constexpr size_t InterpMaxSkelVerts = 65536;
 constexpr size_t InterpMaxParticleSystems = 256;
 constexpr uint32_t PhysXParticleMaxId = 0xFFFF;
 constexpr float PhysXScale = 50.0f; // Unreal units per PhysX unit
@@ -179,6 +181,8 @@ struct ClothPoseState
 };
 static std::unordered_map<uintptr_t, ClothPoseState> clothPoses;
 static double clothPurge = 0.0;
+static std::unordered_map<uintptr_t, ClothPoseState> skelClothPoses;
+static double skelClothPurge = 0.0;
 
 template <typename Map>
 static void PurgePoses(Map& poses, double& lastPurge, size_t maxPoses)
@@ -583,6 +587,110 @@ static void __fastcall ApexClothWrite_Hook(uint32_t* thisPtr, int, uint8_t* data
 	*reinterpret_cast<uint32_t*>(data + 4) = srcStride;
 }
 
+static bool BlendSkelVerts(TArray<FVector>& verts, bool normals)
+{
+	const int32_t num = verts.size();
+	if (!verts.data() || num <= 0 || num > static_cast<int32_t>(InterpMaxSkelVerts))
+		return false;
+
+	FVector* v = &verts[0];
+
+	PurgePoses(skelClothPoses, skelClothPurge, InterpMaxCloth);
+
+	ClothPoseState& st = skelClothPoses[reinterpret_cast<uintptr_t>(v)];
+	double now = g_State.physClock;
+	const size_t numFloats = static_cast<size_t>(num) * 3;
+	const float* src = reinterpret_cast<const float*>(v);
+
+	if (st.curr.size() != numFloats)
+	{
+		st.prev.assign(numFloats, 0.0f);
+		st.curr.assign(numFloats, 0.0f);
+		st.primed = false;
+	}
+
+	const bool changed = memcmp(st.curr.data(), src, numFloats * sizeof(float)) != 0; // bit-identical until a sim step ran
+	bool stale = st.primed && (now - st.lastSeen) > TARGET_FRAME_TIME * InterpStaleFactor;
+	const double lastSeen = st.lastSeen;
+	st.lastSeen = now;
+
+	if (!st.primed || stale)
+	{
+		memcpy(st.curr.data(), src, numFloats * sizeof(float));
+		st.prev = st.curr;
+		st.step = g_State.physSceneStep - 1;
+		st.primed = true;
+		return false;
+	}
+
+	if (changed)
+	{
+		float dx = st.curr[0] - src[0], dy = st.curr[1] - src[1], dz = st.curr[2] - src[2];
+		bool snap = !normals && dx * dx + dy * dy + dz * dz > 25.0f;
+
+		memcpy(st.prev.data(), st.curr.data(), numFloats * sizeof(float));
+		memcpy(st.curr.data(), src, numFloats * sizeof(float));
+
+		if (snap)
+		{
+			st.prev = st.curr;
+		}
+	}
+
+	float alpha = SceneBlend(st.step, changed, lastSeen);
+	if (alpha < 0.0f)
+	{
+		st.prev = st.curr;
+		return false;
+	}
+
+	if (alpha >= 1.0f)
+		return false;
+
+	float* out = reinterpret_cast<float*>(v);
+	for (size_t i = 0; i < numFloats; i++)
+	{
+		out[i] = st.prev[i] + (st.curr[i] - st.prev[i]) * alpha;
+	}
+
+	if (normals)
+	{
+		for (int32_t i = 0; i < num; i++)
+		{
+			v[i].Normalize();
+		}
+	}
+
+	return true;
+}
+
+static void RestoreSkelVerts(TArray<FVector>& verts)
+{
+	auto it = skelClothPoses.find(reinterpret_cast<uintptr_t>(verts.data()));
+	if (it != skelClothPoses.end() && verts.size() > 0 && it->second.curr.size() == static_cast<size_t>(verts.size()) * 3)
+	{
+		memcpy(reinterpret_cast<float*>(&verts[0]), it->second.curr.data(), it->second.curr.size() * sizeof(float));
+	}
+}
+
+static void* __fastcall SkelMeshCPUSkinData_Hook(void* dynamicData, void*, USkeletalMeshComponent* skelComp, int32_t lodIndex, void* activeMorphs, void* decalRequiredBones)
+{
+	if (!skelComp || !g_State.physSceneStepped)
+		return SkelMeshCPUSkinData.unsafe_thiscall<void*>(dynamicData, skelComp, lodIndex, activeMorphs, decalRequiredBones);
+
+	const bool cloth = skelComp->ClothSim.Dummy && BlendSkelVerts(skelComp->ClothMeshPosData, false);
+	const bool clothNormals = skelComp->ClothSim.Dummy && skelComp->ClothMeshNormalData.size() == skelComp->ClothMeshPosData.size() && BlendSkelVerts(skelComp->ClothMeshNormalData, true);
+	const bool softBody = skelComp->SoftBodySim.Dummy && BlendSkelVerts(skelComp->SoftBodyTetraPosData, false);
+
+	void* result = SkelMeshCPUSkinData.unsafe_thiscall<void*>(dynamicData, skelComp, lodIndex, activeMorphs, decalRequiredBones);
+
+	if (cloth) RestoreSkelVerts(skelComp->ClothMeshPosData);
+	if (clothNormals) RestoreSkelVerts(skelComp->ClothMeshNormalData);
+	if (softBody) RestoreSkelVerts(skelComp->SoftBodyTetraPosData);
+
+	return result;
+}
+
 // ---- Particles ----
 
 struct PhysXParticle
@@ -598,6 +706,7 @@ static_assert(sizeof(PhysXParticle) == 36);
 struct ParticlePose
 {
 	FVector prev, curr;
+	FVector prevVel, currVel;
 	uint32_t step = 0;
 	bool added = false;
 };
@@ -666,14 +775,22 @@ static void __fastcall PhysXParticleSync_Hook(uint32_t* psys, void*)
 					pose->prev = pose->curr = p.Pos;
 				}
 
+				if (pose->currVel != p.Vel)
+				{
+					pose->prevVel = pose->currVel = p.Vel;
+				}
+
 				pose->step = st.step;
 				pose->added = false;
 				continue;
 			}
 
 			bool known = pose->added || (pose->step == lastStep && lastStep + 1 == st.step);
-			pose->prev = known && FVector::DistSquared(pose->curr, p.Pos) * PhysXScale * PhysXScale <= InterpSnapDistSq ? pose->curr : p.Pos;
+			bool blend = known && FVector::DistSquared(pose->curr, p.Pos) * PhysXScale * PhysXScale <= InterpSnapDistSq;
+			pose->prev = blend ? pose->curr : p.Pos;
+			pose->prevVel = blend ? pose->currVel : p.Vel;
 			pose->curr = p.Pos;
+			pose->currVel = p.Vel;
 			pose->step = st.step;
 			pose->added = false;
 		}
@@ -686,6 +803,7 @@ static void __fastcall PhysXParticleSync_Hook(uint32_t* psys, void*)
 		if (pose)
 		{
 			pose->prev = pose->curr = particles[i].Pos;
+			pose->prevVel = pose->currVel = particles[i].Vel;
 			pose->added = true;
 		}
 	}
@@ -716,10 +834,11 @@ static void __fastcall PhysXParticleTick_Hook(uint32_t* psys, void*, float Delta
 			continue;
 
 		const ParticlePose& pose = st.poses[p.Id];
-		if (pose.step != st.step || pose.curr != p.Pos || pose.prev == pose.curr)
+		if (pose.step != st.step || pose.curr != p.Pos || pose.currVel != p.Vel || (pose.prev == pose.curr && pose.prevVel == pose.currVel))
 			continue;
 
 		p.Pos = pose.prev + (pose.curr - pose.prev) * particleAlpha;
+		p.Vel = pose.prevVel + (pose.currVel - pose.prevVel) * particleAlpha;
 		blendedParticles.push_back(i);
 	}
 
@@ -727,7 +846,9 @@ static void __fastcall PhysXParticleTick_Hook(uint32_t* psys, void*, float Delta
 
 	for (int32_t i : blendedParticles)
 	{
-		particles[i].Pos = st.poses[particles[i].Id].curr;
+		const ParticlePose& pose = st.poses[particles[i].Id];
+		particles[i].Pos = pose.curr;
+		particles[i].Vel = pose.currVel;
 	}
 }
 
@@ -756,6 +877,7 @@ void InstallPhysXStepping()
 	PhysXParticleSync = HookHelper::CreateHook((void*)GetAddress(Addr::PhysXParticleSync), &PhysXParticleSync_Hook);
 	PhysXParticleTick = HookHelper::CreateHook((void*)GetAddress(Addr::PhysXParticleTick), &PhysXParticleTick_Hook);
 	PhysXEmitterStepSize = HookHelper::CreateHook((void*)GetAddress(Addr::PhysXEmitterStepSize), &PhysXEmitterStepSize_Hook);
+	SkelMeshCPUSkinData = HookHelper::CreateHook((void*)GetAddress(Addr::SkelMeshCPUSkinData), &SkelMeshCPUSkinData_Hook);
 }
 
 void ApplyFixHighFPSPhysX()

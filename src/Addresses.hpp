@@ -21,6 +21,7 @@ enum class Addr
 
 	// FixHighFPSClothPhysics
 	ClothSimulator,
+	BoneClothSimulate,
 
 	// FixHighFPSProjectileCollisionCheck
 	RangeAttackPawnCollisionCheck,
@@ -33,6 +34,7 @@ enum class Addr
 	RagdollTransition,
 	ApexBoneBufferWrite,
 	ApexClothVertexWrite,
+	SkelMeshCPUSkinData,
 	PhysXParticleSync,
 	PhysXParticleTick,
 	PhysXEmitterStepSize,
@@ -277,6 +279,7 @@ namespace Addresses
 
 		// FixHighFPSClothPhysics
 		/* ClothSimulator                  */ { 0xBE4DE0, 0xBE4FF0, 0xB99660 },
+		/* BoneClothSimulate               */ { 0xCE57C0, 0xCE5E30, 0xC84040 },
 
 		// FixHighFPSProjectileCollisionCheck
 		/* RangeAttackPawnCollisionCheck   */ { 0xD42A50, 0xD43030, 0xCD5A40 },
@@ -289,6 +292,7 @@ namespace Addresses
 		/* RagdollTransition               */ { 0xCA6A20, 0xCA6FC0, 0xC4BCD1 },
 		/* ApexBoneBufferWrite             */ { 0xC11F90, 0xC12440, 0xBC30B0 },
 		/* ApexClothVertexWrite            */ { 0xC1A700, 0xC1AA70, 0xBCAC70 },
+		/* SkelMeshCPUSkinData             */ { 0x92DCB0, 0x92DFB0, 0x8F9010 },
 		/* PhysXParticleSync               */ { 0xB732E0, 0xB734E0, 0xB28E40 },
 		/* PhysXParticleTick               */ { 0xB69220, 0xB69360, 0xB1F6B0 },
 		/* PhysXEmitterStepSize            */ { 0xB656F0, 0xB657B0, 0xB1B2C0 },
