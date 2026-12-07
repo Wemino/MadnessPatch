@@ -98,30 +98,155 @@ static const BytePatch kCursorBytePatches[] =
 	{ 0x18159B88, 0x694D, 0x8A },
 };
 
-static void ApplyPatchTable(uint8_t* buf, uint32_t size, uint32_t sig, const BytePatch* table, size_t count)
+static const uint8_t ConsoleLabels[66] =
+{
+	0x96, 0x05, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00,                               // Push 0  (arg count)
+	0x96, 0x0A, 0x00, 0x00, 0x67, 0x65, 0x74, 0x44, 0x65, 0x70, 0x74, 0x68, 0x00, // Push "getDepth"
+	0x3D,                                                                         // CallFunction
+	0x96, 0x05, 0x00, 0x07, 0x20, 0x00, 0x00, 0x00,                               // Push 0x20
+	0x60,                                                                         // BitAnd
+	0x9D, 0x02, 0x00, 0x0B, 0x00,                                                 // If +11 -> console
+	0x8C, 0x03, 0x00, 0x70, 0x63, 0x00,                                           // GoToLabel "pc"
+	0x99, 0x02, 0x00, 0x0B, 0x00,                                                 // Jump +11 -> End
+	0x8C, 0x08, 0x00, 0x63, 0x6F, 0x6E, 0x73, 0x6F, 0x6C, 0x65, 0x00,             // GoToLabel "console"
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00                                      // End + pad
+};
+
+constexpr size_t ConsoleLabelsMarkAt = 62;
+constexpr uint32_t ConsoleLabelsMark = 0x4C43504D;
+
+static uint8_t g_consoleLabelsOriginal[sizeof(ConsoleLabels)];
+static bool g_haveConsoleLabelsOriginal = false;
+static uint8_t* g_consoleLabelsSite = nullptr;
+
+static bool IsConsoleLabels(const uint8_t* at)
+{
+	return memcmp(at, ConsoleLabels, ConsoleLabelsMarkAt) == 0;
+}
+
+static bool IsMarkedConsoleLabels(const uint8_t* at)
+{
+	return IsConsoleLabels(at) && *(const uint32_t*)(at + ConsoleLabelsMarkAt) == ConsoleLabelsMark;
+}
+
+static void WriteConsoleLabels(uint8_t* at, bool gamepad)
+{
+	if (gamepad)
+	{
+		uint8_t marked[sizeof(ConsoleLabels)];
+		memcpy(marked, ConsoleLabels, sizeof(ConsoleLabels));
+		memcpy(marked + ConsoleLabelsMarkAt, &ConsoleLabelsMark, sizeof(ConsoleLabelsMark));
+		MemoryHelper::WriteMemoryRaw((uintptr_t)at, marked, sizeof(marked), false);
+	}
+	else
+	{
+		MemoryHelper::WriteMemoryRaw((uintptr_t)at, g_consoleLabelsOriginal, sizeof(g_consoleLabelsOriginal), false);
+	}
+}
+
+struct PatchSite
+{
+	uint8_t* buf;
+	uint32_t sig;
+	uint8_t* address;
+	uint8_t from;
+	bool cursor;
+};
+
+static std::vector<PatchSite> g_patchSites;
+
+static bool SiteAlive(uint8_t* buf, uint32_t sig, uint8_t* address, size_t length)
+{
+	return MemoryHelper::IsReadable(buf, sizeof(uint32_t)) && *(uint32_t*)buf == sig && MemoryHelper::IsWritable(address, length);
+}
+
+static void ApplyPatchTable(uint8_t* buf, uint32_t size, uint32_t sig, const BytePatch* table, size_t count, bool enable, bool cursor)
 {
 	for (size_t i = 0; i < count; i++)
 	{
 		const BytePatch& patch = table[i];
 		if (sig != patch.header || patch.offset >= size) continue;
 
-		uintptr_t address = (uintptr_t)(buf + patch.offset);
-		if (MemoryHelper::ReadMemory<uint8_t>(address) == patch.from)
+		uint8_t* address = buf + patch.offset;
+		auto site = std::find_if(g_patchSites.begin(), g_patchSites.end(), [address](const PatchSite& entry) { return entry.address == address; });
+		if (site != g_patchSites.end())
 		{
-			MemoryHelper::WriteMemory<uint8_t>(address, 0x00, false);
+			*site = { buf, sig, address, patch.from, cursor };
 		}
+		else
+		{
+			g_patchSites.push_back({ buf, sig, address, patch.from, cursor });
+		}
+
+		const uint8_t from = enable ? patch.from : 0x00;
+		const uint8_t to = enable ? 0x00 : patch.from;
+
+		if (MemoryHelper::ReadMemory<uint8_t>((uintptr_t)address) == from)
+		{
+			MemoryHelper::WriteMemory<uint8_t>((uintptr_t)address, to, false);
+		}
+	}
+}
+
+static void TrackConsoleLabels(uint8_t* buf, uint32_t size)
+{
+	if (!g_haveConsoleLabelsOriginal || size < sizeof(ConsoleLabels)) return;
+
+	for (uint32_t i = 0; i + sizeof(ConsoleLabels) <= size; i++)
+	{
+		uint8_t* address = buf + i;
+		if (!IsMarkedConsoleLabels(address)) continue;
+
+		g_consoleLabelsSite = address;
+		if (!g_State.gamepadMenus)
+		{
+			WriteConsoleLabels(address, false);
+		}
+		return;
 	}
 }
 
 static void ApplyMenuBytePatches(uint8_t* buf, uint32_t size, uint32_t sig)
 {
-	if (!g_State.gamepadMenus) return;
+	ApplyPatchTable(buf, size, sig, kBytePatches, std::size(kBytePatches), g_State.gamepadMenus, false);
+	ApplyPatchTable(buf, size, sig, kCursorBytePatches, std::size(kCursorBytePatches), g_State.gamepadMenus && RestoreMenuMouseCursor, true);
+	TrackConsoleLabels(buf, size);
+}
 
-	ApplyPatchTable(buf, size, sig, kBytePatches, std::size(kBytePatches));
-
-	if (RestoreMenuMouseCursor)
+static void SetMenuPatches(bool gamepad)
+{
+	for (auto site = g_patchSites.begin(); site != g_patchSites.end();)
 	{
-		ApplyPatchTable(buf, size, sig, kCursorBytePatches, std::size(kCursorBytePatches));
+		if (!SiteAlive(site->buf, site->sig, site->address, 1))
+		{
+			site = g_patchSites.erase(site);
+			continue;
+		}
+
+		const uint8_t current = *site->address;
+		const uint8_t wanted = (gamepad && (!site->cursor || RestoreMenuMouseCursor)) ? 0x00 : site->from;
+		if (current != wanted && (current == 0x00 || current == site->from))
+		{
+			MemoryHelper::WriteMemory<uint8_t>((uintptr_t)site->address, wanted, false);
+		}
+
+		++site;
+	}
+
+	uint8_t* labels = g_consoleLabelsSite;
+	if (!labels) return;
+
+	const bool alive = MemoryHelper::IsWritable(labels, sizeof(ConsoleLabels));
+	const bool patched = alive && IsConsoleLabels(labels);
+	const bool original = alive && memcmp(labels, g_consoleLabelsOriginal, sizeof(g_consoleLabelsOriginal)) == 0;
+
+	if (!patched && !original)
+	{
+		g_consoleLabelsSite = nullptr;
+	}
+	else if (gamepad != patched)
+	{
+		WriteConsoleLabels(labels, gamepad);
 	}
 }
 
@@ -268,6 +393,7 @@ static int __fastcall GFx_LoadRootMovie_Hook(uint32_t thisp, uint32_t, uint32_t 
 	uint32_t* swappedSize = nullptr;
 	uint8_t* originalData = nullptr;
 	uint32_t originalSize = 0;
+	uint8_t* consoleLabels = nullptr;
 
 	uint32_t src = *(uint32_t*)(tr + 0x10);
 	if (src)
@@ -277,22 +403,20 @@ static int __fastcall GFx_LoadRootMovie_Hook(uint32_t thisp, uint32_t, uint32_t 
 
 		if (blob && blob[0] == 'G' && blob[1] == 'F' && blob[2] == 'X')
 		{
-			if (g_State.gamepadMenus && size == 0x1764F && blob[0x10998] == 0xC2)
+			if (EnableControllerIcons && size == 0x1764F && blob[0x10998] == 0xC2)
 			{
-				static const uint8_t act[66] =
+				if (!IsConsoleLabels(blob + 0x109A2) && !g_haveConsoleLabelsOriginal)
 				{
-					0x96, 0x05, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00,                               // Push 0  (arg count)
-					0x96, 0x0A, 0x00, 0x00, 0x67, 0x65, 0x74, 0x44, 0x65, 0x70, 0x74, 0x68, 0x00, // Push "getDepth"
-					0x3D,                                                                         // CallFunction
-					0x96, 0x05, 0x00, 0x07, 0x20, 0x00, 0x00, 0x00,                               // Push 0x20
-					0x60,                                                                         // BitAnd
-					0x9D, 0x02, 0x00, 0x0B, 0x00,                                                 // If +11 -> console
-					0x8C, 0x03, 0x00, 0x70, 0x63, 0x00,                                           // GoToLabel "pc"
-					0x99, 0x02, 0x00, 0x0B, 0x00,                                                 // Jump +11 -> End
-					0x8C, 0x08, 0x00, 0x63, 0x6F, 0x6E, 0x73, 0x6F, 0x6C, 0x65, 0x00,             // GoToLabel "console"
-					0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00                                      // End + pad
-				};
-				memcpy(blob + 0x109A2, act, 66);
+					memcpy(g_consoleLabelsOriginal, blob + 0x109A2, sizeof(ConsoleLabels));
+					g_haveConsoleLabelsOriginal = true;
+				}
+
+				if (g_haveConsoleLabelsOriginal)
+				{
+					WriteConsoleLabels(blob + 0x109A2, true);
+					consoleLabels = blob + 0x109A2;
+					g_consoleLabelsSite = nullptr;
+				}
 			}
 
 			if (size > 0x24000 && blob[0x80E0] == 0x96 && blob[0x80EE] == 0x49 && blob[0x80EF] == 0x12 && blob[0x80F0] == 0x9D && blob[0x80F3] == 0x28)
@@ -329,6 +453,11 @@ static int __fastcall GFx_LoadRootMovie_Hook(uint32_t thisp, uint32_t, uint32_t 
 
 	int result = GFx_LoadRootMovie.unsafe_thiscall<int>(thisp, a2, a3);
 	g_State.gfxMovieLoads++;
+
+	if (consoleLabels && !g_State.gamepadMenus)
+	{
+		WriteConsoleLabels(consoleLabels, false);
+	}
 
 	// Hand the engine its own allocation back
 	if (swappedData)
@@ -369,6 +498,70 @@ static void OnMenuScript(safetyhook::Context& ctx)
 	}
 
 	ApplyMenuBytePatches(buf, size, sig);
+}
+
+static bool g_pauseMenuGamepad = false;
+
+void NotePauseMenuStart(uint32_t movieLoads)
+{
+	if (g_State.gfxMovieLoads != movieLoads)
+	{
+		g_pauseMenuGamepad = g_State.gamepadMenus;
+	}
+}
+
+void RefreshPauseMenu()
+{
+	AAlicePlayerController* pc = g_State.AlicePlayerController;
+	if (!pc || pc->bJournalPause || !pc->WorldInfo || !pc->WorldInfo->Game) return;
+
+	UAliceGfxMovie_inGameMenu* menu = ((AAliceGameInfo*)pc->WorldInfo->Game)->inGameMenu;
+	if (!menu) return;
+
+	UAliceGFXMovie* focused = pc->FocusedMovie;
+	if (focused && focused != menu && !pc->bInRailRideMode) return;
+
+	if (g_State.padConnected && (g_State.padState.wButtons & XINPUT_GAMEPAD_START))
+	{
+		MenuMouseCursor::UseDevice(true);
+	}
+	else if ((GetAsyncKeyState(VK_ESCAPE) | GetAsyncKeyState('U')) & 0x8000)
+	{
+		MenuMouseCursor::UseDevice(false);
+	}
+
+	const bool wanted = ControllerHelper::IsConnected() && g_State.isUsingGamepad;
+	if (wanted == g_pauseMenuGamepad)
+	{
+		if (g_State.gamepadMenus != g_pauseMenuGamepad)
+		{
+			g_State.gamepadMenus = g_pauseMenuGamepad;
+			SetMenuPatches(g_pauseMenuGamepad);
+		}
+		return;
+	}
+
+	static UFunction* startFn = UFunction::FindFunction("Function AliceGame.AliceGFXMovie.Start");
+	if (!startFn) return;
+
+	const uint32_t movieLoads = g_State.gfxMovieLoads;
+
+	menu->Close(true);
+
+	g_State.gamepadMenus = wanted;
+	SetMenuPatches(wanted);
+
+	UGFxMovie_eventStart_Params params{};
+	menu->ProcessEvent(startFn, &params, nullptr);
+	menu->SetFocus(false, false);
+
+	pc->FocusedMovie = focused;
+
+	if (menu->pMovie.Dummy)
+	{
+		g_pauseMenuGamepad = g_State.gamepadMenus;
+		if (g_State.gfxMovieLoads == movieLoads) g_State.gfxMovieLoads++;
+	}
 }
 
 void ApplyMenuScripts()

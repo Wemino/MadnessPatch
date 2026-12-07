@@ -7,6 +7,8 @@ static UFunction* g_tickAlice = nullptr;
 static UFunction* g_calloutPC = nullptr;
 static UFunction* g_updateCam = nullptr;
 static UFunction* g_viewportPostRender = nullptr;
+static UFunction* g_showJournalMenu = nullptr;
+static UFunction* g_pcPostBeginPlay = nullptr;
 
 static UFunction* g_meleeAttack = nullptr;
 static UFunction* g_weaponAttack = nullptr;
@@ -59,9 +61,21 @@ static void __fastcall ProcessEvent_Hook(int This, void*, UFunction* Function, i
 		}
 	}
 
+	if (EnableControllerIcons && UseSDLControllerInput && Function == g_showJournalMenu)
+	{
+		RefreshPauseMenu();
+	}
+
+	const uint32_t movieLoads = g_State.gfxMovieLoads;
+
 	size_t cameraEvent = HighFPSCamera::BeforeEvent((UObject*)This, Function, (void*)uParams);
 	ProcessEvent.thiscall<void>(This, Function, uParams, uResult);
 	HighFPSCamera::AfterEvent(cameraEvent);
+
+	if (Function == g_pcPostBeginPlay)
+	{
+		NotePauseMenuStart(movieLoads);
+	}
 
 	if (isWeaponSwitch && switchWeaponWasHidden && g_pcCanFire && g_pawnFadeOutWeapon)
 	{
@@ -128,6 +142,8 @@ void ResolveProcessEventFunctions()
 	g_calloutPC = UFunction::FindFunction("Function AliceGame.AlicePlayerController.GetCalloutPlatform");
 	g_updateCam = UFunction::FindFunction("Function AliceGame.AlicePlayerCamera.UpdateCamera");
 	g_viewportPostRender = UFunction::FindFunction("Function Engine.GameViewportClient.PostRender");
+	g_showJournalMenu = UFunction::FindFunction("Function AliceGame.AlicePlayerController.ShowJournalMenu");
+	g_pcPostBeginPlay = UFunction::FindFunction("Function AliceGame.AlicePlayerController.PostBeginPlay");
 
 	g_meleeAttack = UFunction::FindFunction("Function AliceGame.AlicePlayerController.MeleeAttack");
 	g_weaponAttack = UFunction::FindFunction("Function AliceGame.AlicePlayerController.WeaponAttack");
@@ -160,7 +176,7 @@ int QueryCalloutPlatform()
 
 	int platform = 0;
 	pc->ProcessEvent(g_calloutPC, &platform, nullptr);
-	return platform;
+	return platform ? ResolveCalloutPlatform(platform) : 0;
 }
 
 void ApplyProcessEventHook()

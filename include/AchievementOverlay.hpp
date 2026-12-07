@@ -1751,8 +1751,10 @@ namespace AchievementOverlay
                     wchar_t overlay[32];
                     swprintf_s(overlay, L"%d / %d", cur, maxv);
                     float barW = textW - countW - 14.0f * s;
-                    if (barW < 40.0f * s) barW = 40.0f * s;
-                    DrawSlider(d, textX, ty + smallH * 0.5f, barW, (float)cur / (float)maxv);
+                    if (barW >= 40.0f * s)
+                    {
+                        DrawSlider(d, textX, ty + smallH * 0.5f, barW, (float)cur / (float)maxv);
+                    }
                     DrawTextLine(d, overlay, textX + textW - TextWidth(d, overlay, smallScale), ty, smallScale, unlocked ? kRedTextColor : kTextHintColor);
                 }
 

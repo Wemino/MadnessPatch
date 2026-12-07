@@ -19,6 +19,7 @@ static DWORD WINAPI XInputGetState_Hook(DWORD dwUserIndex, XINPUT_STATE* pState)
 	s_inHook = false;
 
 	g_State.padConnected = (result == ERROR_SUCCESS);
+	if (g_State.padConnected && EnableControllerIcons) MenuMouseCursor::ControllerConnected();
 	if (g_State.padConnected && pState) g_State.padState = pState->Gamepad;
 
 	if (AchievementSupport && pState)

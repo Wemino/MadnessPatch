@@ -305,11 +305,26 @@ static void UnlockDLCStatus(Site&, Frame*, void* result)
 	}
 }
 
+int ResolveCalloutPlatform(int platform)
+{
+	if (EnableControllerIcons && UseSDLControllerInput)
+	{
+		return (ControllerHelper::IsConnected() && g_State.isUsingGamepad) ? DesiredControllerIconSet() : 1;
+	}
+
+	if (g_State.isUsingGamepad && platform == 2 && DesiredControllerIconSet() == 3)
+	{
+		return 3;
+	}
+
+	return platform;
+}
+
 static void CalloutIcons(Site&, Frame*, void* result)
 {
-	if (result && g_State.isUsingGamepad && *reinterpret_cast<int32_t*>(result) == 2 && DesiredControllerIconSet() == 3)
+	if (result)
 	{
-		*reinterpret_cast<int32_t*>(result) = 3;
+		*reinterpret_cast<int32_t*>(result) = ResolveCalloutPlatform(*reinterpret_cast<int32_t*>(result));
 	}
 }
 

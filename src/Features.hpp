@@ -69,6 +69,8 @@ void ApplyMenuScripts();
 void ApplyAdaptivePhysXMemory();
 void ReapplyMenuLetterbox();
 void ReapplyMemoryPosition();
+void RefreshPauseMenu();
+void NotePauseMenuStart(uint32_t movieLoads);
 
 // Engine
 void ApplyResolutionHook();
@@ -78,6 +80,7 @@ void ResolveProcessEventFunctions();
 void ApplyScriptPatches();
 void RefreshDLCWeapon();
 int QueryCalloutPlatform();
+int ResolveCalloutPlatform(int platform);
 
 // MainLoop
 void ApplyMainLoopHooks();
@@ -85,5 +88,5 @@ void ApplyMainLoopHooks();
 namespace FixMissingMusic { void Tick(); }
 namespace BlackBarGuard { void Tick(); }
 namespace BlockCameraInMenu { void Tick(); }
-namespace MenuMouseCursor { void Tick(); }
+namespace MenuMouseCursor { void Tick(); void UseDevice(bool gamepad); void ControllerConnected(); }
 namespace HighFPSCamera { size_t BeforeEvent(UObject* object, UFunction* fn, void* params); void AfterEvent(size_t mark); }

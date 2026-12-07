@@ -208,6 +208,12 @@ namespace MenuMouseCursor
 
 		// ---- Apply ----
 
+		bool InGameplay()
+		{
+			AAlicePlayerController* pc = g_State.AlicePlayerController;
+			return pc && pc->Pawn && !pc->bInMainMenu && !pc->IsPaused();
+		}
+
 		void PushVisibility(bool visible)
 		{
 			bool menuMovieRunning = false;
@@ -224,7 +230,7 @@ namespace MenuMouseCursor
 			{
 				UnparkCursor();
 			}
-			else if (menuMovieRunning)
+			else if (menuMovieRunning && !InGameplay())
 			{
 				ParkCursor();
 			}
@@ -246,6 +252,8 @@ namespace MenuMouseCursor
 
 	void Tick()
 	{
+		if (s_parked && InGameplay()) s_parked = false;
+
 		if (!g_State.padConnected)
 		{
 			if (s_applied) Deactivate();
@@ -298,5 +306,17 @@ namespace MenuMouseCursor
 		s_nextReapply = now + kReapplyIntervalMs;
 		if (!visible) s_haveMousePos = false;
 		PushVisibility(visible);
+	}
+
+	void ControllerConnected()
+	{
+		if (!s_deviceUsed) g_State.isUsingGamepad = true;
+	}
+
+	void UseDevice(bool gamepad)
+	{
+		g_State.isUsingGamepad = gamepad;
+		s_deviceUsed = true;
+		if (gamepad) s_haveMousePos = false;
 	}
 }

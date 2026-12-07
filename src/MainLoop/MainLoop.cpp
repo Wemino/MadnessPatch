@@ -5,8 +5,10 @@ static safetyhook::InlineHook MainLoop_Hook{};
 
 static void* __fastcall Loop_Hook(int thisp, int)
 {
+	const bool trackDevice = EnableControllerIcons && UseSDLControllerInput;
+
 	static bool engineUsingGamepad = false;
-	if (g_State.AlicePlayerController && g_State.AlicePlayerController->PlayerInput && g_State.AlicePlayerController->PlayerInput->bUsingGamepad != engineUsingGamepad)
+	if (!trackDevice && g_State.AlicePlayerController && g_State.AlicePlayerController->PlayerInput && g_State.AlicePlayerController->PlayerInput->bUsingGamepad != engineUsingGamepad)
 	{
 		engineUsingGamepad = g_State.AlicePlayerController->PlayerInput->bUsingGamepad;
 		g_State.isUsingGamepad = engineUsingGamepad;
@@ -15,7 +17,7 @@ static void* __fastcall Loop_Hook(int thisp, int)
 	if (FixMissingMusicEnabled) FixMissingMusic::Tick();
 	if (UnlockCompleteEditionDLC) RefreshDLCWeapon();
 	if (FixAspectRatio) BlackBarGuard::Tick();
-	if (EnableControllerIcons) MenuMouseCursor::Tick();
+	if (trackDevice) MenuMouseCursor::Tick();
 
 	if (AchievementSupport)
 	{
