@@ -188,7 +188,7 @@ template <typename Map>
 static void PurgePoses(Map& poses, double& lastPurge, size_t maxPoses)
 {
 	double now = g_State.physClock;
-	if (now >= lastPurge && now - lastPurge < PoseForgetTime && poses.size() <= maxPoses)
+	if (now >= lastPurge && now - lastPurge < PoseForgetTime)
 		return;
 
 	lastPurge = now;
@@ -206,7 +206,21 @@ static void PurgePoses(Map& poses, double& lastPurge, size_t maxPoses)
 
 	if (poses.size() > maxPoses)
 	{
-		poses.clear();
+		// Busy fights can briefly go over a cap. Drop only the oldest entries so live
+		// bodies keep their interpolation instead of freeing and rebuilding the whole map.
+		std::vector<std::pair<double, typename Map::key_type>> ages;
+		ages.reserve(poses.size());
+		for (const auto& [key, state] : poses)
+		{
+			ages.emplace_back(state.lastSeen, key);
+		}
+
+		const size_t drop = poses.size() - maxPoses;
+		std::nth_element(ages.begin(), ages.begin() + drop, ages.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+		for (size_t i = 0; i < drop; i++)
+		{
+			poses.erase(ages[i].second);
+		}
 	}
 }
 

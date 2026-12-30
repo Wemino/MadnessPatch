@@ -72,7 +72,7 @@ static double BoneClothClock()
 
 static void PurgeBoneClothStates(double now)
 {
-	if (now >= boneClothPurge && now - boneClothPurge < 5.0 && boneClothStates.size() <= BONE_CLOTH_MAX_STATES)
+	if (now >= boneClothPurge && now - boneClothPurge < 5.0)
 		return;
 
 	boneClothPurge = now;
@@ -90,7 +90,21 @@ static void PurgeBoneClothStates(double now)
 
 	if (boneClothStates.size() > BONE_CLOTH_MAX_STATES)
 	{
-		boneClothStates.clear();
+		// Keep the most recently used cloth states rather than dropping every character
+		// and rebuilding them all on the next frame.
+		std::vector<std::pair<double, uintptr_t>> ages;
+		ages.reserve(boneClothStates.size());
+		for (const auto& [key, state] : boneClothStates)
+		{
+			ages.emplace_back(state.lastSeen, key);
+		}
+
+		const size_t drop = boneClothStates.size() - BONE_CLOTH_MAX_STATES;
+		std::nth_element(ages.begin(), ages.begin() + drop, ages.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+		for (size_t i = 0; i < drop; i++)
+		{
+			boneClothStates.erase(ages[i].second);
+		}
 	}
 }
 
